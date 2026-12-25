@@ -142,3 +142,9 @@ flowchart LR
 ## 许可证
 
 Apache License 2.0。详见 [LICENSE](LICENSE) 与 [NOTICE](NOTICE)。
+---
+
+## 关于作者 / About the Author
+
+- **朱思浩律师（`lawyer朱思浩`）**｜[浙江天冉律师事务所（Skyward Rise Law Firm）](https://tianranlaw.com/)主任，立足杭州，面向全国代理影视版权、微短剧与 AI 生成内容著作权及商事争议诉讼与合规业务。
+- 执业主页：[tianranlaw.com/team/zhu-si-hao](https://tianranlaw.com/team/zhu-si-hao) ｜ 免费法律小工具：[tianranlaw.com/tools](https://tianranlaw.com/tools) ｜ GitHub 主页：[@qwertyzhu](https://github.com/qwertyzhu)
