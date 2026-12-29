@@ -44,7 +44,7 @@ def run_cli(*arguments: object) -> subprocess.CompletedProcess[str]:
 def document_body_text(path: Path) -> str:
     with zipfile.ZipFile(path, "r") as package:
         root = etree.fromstring(package.read("word/document.xml"))
-    paragraphs = root.xpath("/w:document/w:body/w:p", namespaces=NS)
+    paragraphs = root.xpath("/w:document/w:body//w:p", namespaces=NS)
     return "\n".join(
         "".join(paragraph.xpath(".//w:t/text()", namespaces=NS))
         for paragraph in paragraphs
@@ -223,13 +223,7 @@ class ContractCommentReviewTests(unittest.TestCase):
             "FICTIONAL UNIT PRICE",
         )
 
-    def test_merged_table_cell_anchor_is_rejected(self) -> None:
-        source = self.work / "merged-table.docx"
-        document = Document()
-        table = document.add_table(rows=1, cols=2)
-        table.cell(0, 0).merge(table.cell(0, 1))
-        table.cell(0, 0).text = "MERGED FICTIONAL TERM"
-        document.save(source)
+    def _merged_table_findings(self) -> Path:
         findings = self.work / "merged-table-findings.json"
         findings.write_text(
             json.dumps(
@@ -239,21 +233,111 @@ class ContractCommentReviewTests(unittest.TestCase):
                         {
                             "finding_id": "TABLE-MERGED-1",
                             "paragraph_text": "MERGED FICTIONAL TERM",
-                            "anchor_text": "MERGED FICTIONAL TERM",
+                            "anchor_text": "FICTIONAL TERM",
                             "risk": "Medium",
                             "issue_type": "Merged cell",
-                            "risk_reason": "Merged cells are ambiguous.",
-                            "revision_suggestion": "Split the cell before commenting.",
+                            "risk_reason": "The fictional term is undefined.",
+                            "revision_suggestion": "Define the fictional term.",
                         }
                     ],
                 }
             ),
             encoding="utf-8",
         )
-        output = self.work / "must-not-exist-merged.docx"
-        result = run_cli(ADD_COMMENTS, source, findings, "-o", output)
+        return findings
+
+    def test_horizontal_span_preserves_body_and_anchors_exact_text(self) -> None:
+        source = self.work / "horizontal.docx"
+        document = Document()
+        document.add_paragraph("Fictional preamble")
+        table = document.add_table(rows=2, cols=3)
+        table.cell(0, 0).text = "Item"
+        header = table.cell(0, 1).merge(table.cell(0, 2))
+        header.text = "MERGED FICTIONAL "
+        header.paragraphs[0].add_run("TERM").bold = True
+        table.cell(1, 0).text = "Fictional sample"
+        document.add_paragraph("Fictional ending")
+        document.save(source)
+        findings = self._merged_table_findings()
+        reviewed = self.work / "horizontal-reviewed.docx"
+        added = run_cli(ADD_COMMENTS, source, findings, "-o", reviewed)
+        self.assertEqual(added.returncode, 0, added.stderr)
+        verified = run_cli(VERIFY_COMMENTS, source, reviewed, findings)
+        self.assertEqual(verified.returncode, 0, verified.stderr)
+        report = json.loads(verified.stdout)
+        self.assertEqual(report["new_comment_count"], 1)
+        self.assertEqual(report["comments"][0]["anchor_text"], "FICTIONAL TERM")
+        self.assertEqual(report["comments"][0]["anchor_start"], len("MERGED "))
+        self.assertEqual(document_body_text(source), document_body_text(reviewed))
+        with zipfile.ZipFile(reviewed) as package:
+            root = etree.fromstring(package.read("word/document.xml"))
+        starts = root.xpath(
+            "//w:tc[w:tcPr/w:gridSpan[@w:val='2']]/w:p/w:commentRangeStart",
+            namespaces=NS,
+        )
+        self.assertEqual(len(starts), 1)
+
+    def test_duplicate_horizontal_cell_text_needs_an_occurrence(self) -> None:
+        source = self.work / "duplicate.docx"
+        document = Document()
+        table = document.add_table(rows=2, cols=2)
+        for row in range(2):
+            cell = table.cell(row, 0).merge(table.cell(row, 1))
+            cell.text = "MERGED FICTIONAL TERM"
+        document.save(source)
+        output = self.work / "duplicate-reviewed.docx"
+        result = run_cli(ADD_COMMENTS, source, self._merged_table_findings(), "-o", output)
         self.assertEqual(result.returncode, 2, result.stderr)
-        self.assertIn("merged table cells are unsupported", result.stderr)
+        self.assertIn("paragraph_text is ambiguous", result.stderr)
+        self.assertFalse(output.exists())
+
+    def test_unsupported_table_merges_are_rejected_without_output(self) -> None:
+        findings = self._merged_table_findings()
+        source = self.work / "unsupported.docx"
+        output = self.work / "must-not-exist-merged.docx"
+        for case in ("vertical", "legacy", "missing", "duplicate", "skipped", "0", "bad", "3"):
+            with self.subTest(case=case):
+                document = Document()
+                table = document.add_table(rows=2, cols=2)
+                if case == "vertical":
+                    cell = table.cell(0, 0).merge(table.cell(1, 0))
+                else:
+                    cell = table.cell(0, 0).merge(table.cell(0, 1))
+                    span = cell._tc.find("w:tcPr/w:gridSpan", namespaces=NS)
+                    if case == "legacy":
+                        span.tag = f"{{{W_NS}}}hMerge"
+                        span.set(f"{{{W_NS}}}val", "restart")
+                    elif case == "missing":
+                        span.attrib.clear()
+                    elif case == "duplicate":
+                        etree.SubElement(span.getparent(), span.tag, span.attrib)
+                    elif case == "skipped":
+                        props = table.rows[0]._tr.get_or_add_trPr()
+                        before = etree.SubElement(props, f"{{{W_NS}}}gridBefore")
+                        before.set(f"{{{W_NS}}}val", "1")
+                    else:
+                        span.set(f"{{{W_NS}}}val", case)
+                cell.text = "MERGED FICTIONAL TERM"
+                document.save(source)
+                result = run_cli(ADD_COMMENTS, source, findings, "-o", output)
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertIn("unsupported", result.stderr)
+                self.assertFalse(output.exists())
+
+    def test_horizontal_span_requires_one_table_grid(self) -> None:
+        source = self.work / "ambiguous-grid.docx"
+        document = Document()
+        table = document.add_table(rows=1, cols=2)
+        table.cell(0, 0).merge(table.cell(0, 1)).text = "MERGED FICTIONAL TERM"
+        grid = table._tbl.tblGrid
+        extra = etree.Element(grid.tag)
+        extra.append(grid[-1])
+        grid.addnext(extra)
+        document.save(source)
+        output = self.work / "ambiguous-grid-reviewed.docx"
+        result = run_cli(ADD_COMMENTS, source, self._merged_table_findings(), "-o", output)
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("ambiguous table cell", result.stderr)
         self.assertFalse(output.exists())
 
     def test_nested_table_cell_anchor_is_rejected(self) -> None:
