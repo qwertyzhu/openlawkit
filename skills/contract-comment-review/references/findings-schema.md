@@ -31,7 +31,7 @@ Use UTF-8 JSON with this top-level shape:
 ## Required finding fields
 
 - `finding_id`: unique stable identifier.
-- `paragraph_text`: exact complete text of one main-document paragraph, including a simple body-table cell paragraph.
+- `paragraph_text`: exact complete text of one main-document paragraph, including a supported body-table cell paragraph.
 - `anchor_text`: exact non-empty substring of that paragraph.
 - `risk`: exactly `High`, `Medium`, or `Low`.
 - `issue_type`, `risk_reason`, `revision_suggestion`: non-empty strings.
@@ -45,4 +45,5 @@ The writer constructs the three required comment headings. Do not place the head
 - Copy text from the actual `.docx`; do not retype punctuation from memory.
 - Prefer the shortest anchor that identifies the problem.
 - Do not create overlapping anchors in the same paragraph.
-- Simple body-table cells are supported. Merged cells, nested tables, headers, footers, text boxes, fields, and other ambiguous structures remain unsupported and must be handled manually.
+- Count a paragraph in a horizontally merged `w:gridSpan` cell once, regardless of how many columns it spans. The row must cover the declared grid without skipped columns.
+- Handle vertical merges, legacy `w:hMerge`, nested tables, headers, footers, text boxes, fields, and other ambiguous structures manually.

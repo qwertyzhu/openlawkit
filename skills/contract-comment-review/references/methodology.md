@@ -46,4 +46,4 @@ When a legal proposition has not been checked against a current primary source, 
 
 ## Technical boundary
 
-The bundled comment writer supports exact anchors in ordinary main-document paragraphs and in simple body-table cells made of simple Word text runs. It deliberately refuses merged cells, nested tables, ambiguous table content, headers, footers, text boxes, fields, hyperlinks, drawings, tracked-change containers, and overlapping comment ranges. A refusal is safer than a comment attached to the wrong clause.
+The bundled comment writer supports exact anchors in ordinary main-document paragraphs and body-table cells made of simple Word text runs. Horizontal `w:gridSpan` cells are supported when their row covers the declared grid without skipped columns. The writer refuses vertical merges, legacy `w:hMerge`, nested tables, ambiguous table content, headers, footers, text boxes, fields, hyperlinks, drawings, tracked-change containers, and overlapping comment ranges. A refusal is safer than a comment attached to the wrong clause.

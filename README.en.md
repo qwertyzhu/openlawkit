@@ -117,8 +117,8 @@ See [Architecture](docs/architecture.md) for the trust boundaries and validation
 |---|---|
 | Runtime | Python 3.10+; CI on Ubuntu, Windows, and macOS with Python 3.10–3.12 |
 | Fresh clone demo | Ubuntu 24.04 (WSL2), Python 3.11.15, 2026-08-27: `pip install -e .` then `python scripts/run_demo.py --clean` produced `demo-output/reviewed.docx`, `contract-verification.json` (status `ok`), and `deadlines` JSON/Markdown/ICS with confirmed `2026-06-23`. No extra Linux packages were required. macOS and Windows: the same demo command runs in CI on Python 3.10–3.12; no extra platform-specific install steps are recorded. |
-| Word review | `.docx` main-body paragraph anchors and simple (non-merged, non-nested) body-table cell anchors; visually opened in Microsoft Word for Windows |
-| Unsupported Word comment anchors | Merged/nested/ambiguous tables, headers/footers, text boxes, hyperlinks/fields, revision containers, and overlapping anchors are rejected; text inside body tables is still covered by integrity verification |
+| Word review | Main-body paragraphs and simple table cells were checked visually in Word for Windows. Automated tests with fictional DOCX files also cover horizontally merged cells using `w:gridSpan` when the row fills the table grid. |
+| Unsupported Word comment anchors | Vertical merges, legacy `w:hMerge`, nested or ambiguous tables, headers/footers, text boxes, hyperlinks/fields, revision containers, and overlapping anchors. Integrity checks still cover all body-table text. |
 | Deadline rules | The events explicitly listed in the PRC labor-arbitration and civil-enforcement v0.1 rule pack |
 | Calendar | The included official 2025 and 2026 PRC holiday-adjustment calendars; other years require another verified calendar |
 | Legal judgment | Human review is always required; structural verification is not proof that legal advice is correct |
@@ -129,7 +129,7 @@ The exact included and excluded deadline rules, with official sources, are in th
 
 The next useful milestones are broader real-world fixture coverage, verified cross-platform onboarding, safe rule contributions, and support for additional Word structures without weakening text-integrity checks.
 
-Remaining limits already listed in the compatibility table—merged or nested table anchors, headers and footers, and calendars other than 2025/2026—are tracked as [open issues](https://github.com/qwertyzhu/openlawkit/issues). They are not shipped capabilities.
+The [open issues](https://github.com/qwertyzhu/openlawkit/issues) track unsupported table structures, header and footer anchors, and calendars beyond 2025/2026.
 
 - Ask questions or show a safe demo in [Discussions](https://github.com/qwertyzhu/openlawkit/discussions).
 - Pick a scoped contribution from [`good first issue`](https://github.com/qwertyzhu/openlawkit/labels/good%20first%20issue) or from the [open issue list](https://github.com/qwertyzhu/openlawkit/issues).

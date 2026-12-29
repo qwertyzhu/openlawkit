@@ -3,8 +3,9 @@
 
 This module intentionally refuses complex or ambiguous anchors. It never edits
 the visible contract text; it only splits simple text runs at comment boundaries
-and adds the standard OOXML comment parts and markers. Simple body-table cells
-are supported; merged, nested, or otherwise ambiguous table structures are not.
+and adds the standard OOXML comment parts and markers. Body-table cells may
+span columns using gridSpan. Nested tables and vertical or legacy merges are
+unsupported.
 """
 
 from __future__ import annotations
@@ -84,7 +85,7 @@ _LOCATION_AMBIGUOUS_TABLE = "ambiguous-table"
 _LOCATION_UNSUPPORTED = "unsupported"
 _LOCATION_ERRORS = {
     _LOCATION_NESTED_TABLE: "nested tables are unsupported",
-    _LOCATION_MERGED_TABLE: "merged table cells are unsupported",
+    _LOCATION_MERGED_TABLE: "vertical and legacy merged table cells are unsupported",
     _LOCATION_AMBIGUOUS_TABLE: "ambiguous table cell content is unsupported",
     _LOCATION_UNSUPPORTED: "anchors in this Word structure are unsupported",
     "header-footer": "header/footer comment anchors are unsupported",
@@ -94,16 +95,36 @@ _LOCATION_ERRORS = {
 def _table_unsupported_reason(table: etree._Element) -> str | None:
     if table.xpath(".//w:tbl", namespaces=NS):
         return _LOCATION_NESTED_TABLE
-    for cell in table.xpath("./w:tr/w:tc", namespaces=NS):
-        properties = cell.find(_qn("tcPr"))
-        if properties is None:
-            continue
-        if (
-            properties.find(_qn("gridSpan")) is not None
-            or properties.find(_qn("vMerge")) is not None
-            or properties.find(_qn("hMerge")) is not None
-        ):
-            return _LOCATION_MERGED_TABLE
+    if table.xpath("./w:tr/w:tc/w:tcPr[w:vMerge or w:hMerge]", namespaces=NS):
+        return _LOCATION_MERGED_TABLE
+
+    # A gridSpan occupies one physical cell. Require an unambiguous row
+    # covering the declared grid without skipped columns or continuation cells.
+    spanned_rows = table.xpath("./w:tr[w:tc/w:tcPr/w:gridSpan]", namespaces=NS)
+    if not spanned_rows:
+        return None
+    grids = table.findall(_qn("tblGrid"))
+    if len(grids) != 1:
+        return _LOCATION_AMBIGUOUS_TABLE
+    columns = len(grids[0].findall(_qn("gridCol")))
+    for row in spanned_rows:
+        if row.xpath("./w:trPr[w:gridBefore or w:gridAfter]", namespaces=NS):
+            return _LOCATION_AMBIGUOUS_TABLE
+        width = 0
+        for cell in row.findall(_qn("tc")):
+            spans = cell.findall("w:tcPr/w:gridSpan", namespaces=NS)
+            if not spans:
+                width += 1
+                continue
+            if len(spans) != 1:
+                return _LOCATION_AMBIGUOUS_TABLE
+            # Bound the decimal input by the declared grid before converting it.
+            value = spans[0].get(_qn("val"), "").lstrip("0")
+            if not value.isascii() or not value.isdecimal() or len(value) > len(str(columns)):
+                return _LOCATION_AMBIGUOUS_TABLE
+            width += int(value)
+        if width != columns:
+            return _LOCATION_AMBIGUOUS_TABLE
     return None
 
 
